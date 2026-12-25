@@ -44,12 +44,23 @@
 - **非后量子**：未使用 ML-KEM 混合（Firefox/Safari 尚未暴露该 API）。需要长期保密的材料请考虑 age v1.4+ 等默认混合 PQ 的工具
 - 内存处理：加解密整段读入内存；桌面建议 ≤500 MB，移动端建议 ≤100 MB
 
-## 部署到 Cloudflare Pages（静态托管）
+## 部署到 Cloudflare（Workers 静态资源）
 
-1. 推到 GitHub 公开仓库（`.gitignore` 已排除 `node_modules/`、`.workbuddy/`、密钥文件等）
-2. Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git，选该仓库
-   - Framework preset: None；Build command 留空；Build output directory: `/`
-3. 访问 `https://<project>.pages.dev/`；可把 `index.html` 的 SHA-256 一并公布供朋友比对
+仓库已含 `wrangler.jsonc`：`assets.directory` 指向仓库根，仅以静态资源方式发布，不运行任何 Worker 代码。`.assetsignore` 采用白名单写法（`*` + `!index.html`），**只有 `index.html` 会被上传**，`tests/`、`probe/`、`README`、`node_modules/`、`.workbuddy/` 等一律不进入线上站点（已用 `wrangler dev` 实测：上述路径均 404，`/` 返回的正是本地 `index.html`）。
+
+Cloudflare Dashboard → Workers & Pages → Create → Connect to Git，选本仓库：
+
+| 字段 | 填写 |
+|---|---|
+| 项目 / Worker 名 | `keyport`（与 `wrangler.jsonc` 的 `name` 保持一致） |
+| 构建命令 | 留空 |
+| 部署命令 | `npx wrangler deploy` |
+| 预览命令 | `npx wrangler preview`（默认；单分支仓库用不到） |
+| 路径 | `/` |
+| 启用预览构建 | 可关闭（只有 `main` 一个分支） |
+| 使用 Cloudflare Access 保护 | **关闭**（朋友需要直接打开） |
+
+部署后访问 `https://keyport.<你的子域>.workers.dev/`。可把 `index.html` 的 SHA-256 一并公布供朋友比对。
 
 > 本地文件是权威副本；在线镜像只当「获取工具的入口」。若镜像被篡改，朋友应改用你发出的本地文件。
 
@@ -69,6 +80,8 @@ PLAYWRIGHT_BROWSERS_PATH=0 npm test
 
 ```
 index.html             ← 交付物，单文件工具
+wrangler.jsonc         ← Cloudflare Workers 静态资源配置
+.assetsignore          ← 白名单：只上传 index.html
 tests/run-tests.mjs    ← Playwright 端到端验收
 probe/                 ← 形态调研探针
 package.json           ← 仅测试期依赖（playwright）

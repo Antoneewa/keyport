@@ -1,0 +1,4 @@
+# 白名单发布：默认忽略一切，只把 index.html 作为静态资源上传。
+# 防止 tests/、probe/、README、node_modules、以及任何误放的密钥文件被公开。
+*
+!index.html
