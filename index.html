@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Keyport · 离线非对称加密</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --fg: #1c1f24; --muted: #6b7280; --line: #e3e6ea;
+    --accent: #1f6feb; --accent-fg: #ffffff; --ok: #1a7f37; --bad: #c62828; --warn-bg: #fff4d6; --warn-fg: #7a5b00;
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14161a; --card: #1d2026; --fg: #e6e8ec; --muted: #9aa3af; --line: #2e333b; --accent: #4c8dff; --ok: #3fb950; --bad: #ff6b6b; --warn-bg: #3a2f10; --warn-fg: #f0c95c; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.55; -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 18px 14px 60px; }
+  header h1 { font-size: 20px; margin: 0 0 2px; letter-spacing: .2px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .banner { background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 10px 12px; margin: 12px 0 0; font-size: 13px; display: none; }
+  .banner.show { display: block; }
+  .tabs { display: flex; gap: 6px; margin: 16px 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+  .tabs button { flex: 1; border: 0; background: transparent; color: var(--muted); padding: 9px 6px; border-radius: 9px; font-size: 14px; cursor: pointer; font-family: inherit; }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  .panel { display: none; }
+  .panel.show { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  label.f { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=password], input[type=text], textarea {
+    width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 9px 10px; font-size: 14px; font-family: inherit; outline: none;
+  }
+  textarea { font-family: var(--mono); font-size: 12.5px; resize: vertical; min-height: 76px; word-break: break-all; }
+  input:focus, textarea:focus { border-color: var(--accent); }
+  button.btn { appearance: none; border: 0; border-radius: 8px; padding: 10px 14px; font-size: 14px; font-family: inherit; cursor: pointer; background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  button.btn.ghost { background: var(--bg); color: var(--fg); border: 1px solid var(--line); font-weight: 500; }
+  button.btn:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; cursor: pointer; }
+  .drop.over { border-color: var(--accent); color: var(--accent); }
+  .drop input { display: none; }
+  .drop b { color: var(--fg); font-weight: 600; }
+  .status { font-size: 13px; margin-top: 8px; word-break: break-all; }
+  .status.ok { color: var(--ok); }
+  .status.bad { color: var(--bad); }
+  .status.muted { color: var(--muted); }
+  .fp { font-family: var(--mono); font-size: 22px; letter-spacing: 2px; font-weight: 700; }
+  .kv { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+  .sep { height: 1px; background: var(--line); margin: 14px 0; }
+  .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+  a.link { color: var(--accent); text-decoration: none; font-weight: 600; }
+  a.link:hover { text-decoration: underline; }
+  .result { display: none; }
+  .result.show { display: block; }
+  .out { font-family: var(--mono); font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow: auto; max-height: 160px; white-space: pre-wrap; word-break: break-all; }
+  details { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  summary { cursor: pointer; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 18px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Keyport</h1>
+    <p>离线非对称加密 · 本地运行 · 不联网 · 可经任意通讯工具传递密文</p>
+    <div id="banner" class="banner">当前在微信 / QQ 内置浏览器中，部分功能可能受限。请点右上角选择「在浏览器打开」。</div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button id="t-gen" role="tab" aria-selected="true" aria-controls="p-gen">生成密钥</button>
+    <button id="t-enc" role="tab" aria-selected="false" aria-controls="p-enc">加密</button>
+    <button id="t-dec" role="tab" aria-selected="false" aria-controls="p-dec">解密</button>
+  </div>
+
+  <!-- ================= 生成密钥 ================= -->
+  <section id="p-gen" class="panel show" role="tabpanel">
+    <div class="card">
+      <h2>1. 设置私钥保护口令</h2>
+      <label class="f" for="pass1">口令（至少 8 位，自己记住，不上传）</label>
+      <input id="pass1" type="password" autocomplete="new-password" spellcheck="false">
+      <label class="f" for="pass2">再次输入口令</label>
+      <input id="pass2" type="password" autocomplete="new-password" spellcheck="false">
+      <div class="row">
+        <button class="btn" id="btn-gen">生成密钥对</button>
+        <span id="cap" class="badge">检测浏览器能力…</span>
+      </div>
+      <div id="gen-status" class="status muted">私钥文件用口令加密保存，口令丢失无法恢复。</div>
+    </div>
+
+    <div class="card result" id="gen-result">
+      <h2>2. 保存两个密钥文件</h2>
+      <div>公钥指纹：<span class="fp" id="gen-fp"></span></div>
+      <div class="kv" id="gen-kv"></div>
+      <div class="row">
+        <button class="btn" id="dl-pub">下载公钥（发给朋友）</button>
+        <button class="btn ghost" id="dl-sec">下载私钥（自己保存）</button>
+        <button class="btn ghost" id="copy-pub">复制公钥文本</button>
+      </div>
+      <div class="sep"></div>
+      <div class="hint">把 <b>keyport-public-*.txt</b> 发给朋友，他们用它加密文件后发回给你。你自己保存 <b>keyport-secret-*.txt</b> 和上面的口令，两者务必分开存放。</div>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>安全说明</summary>
+        <p>本页面不发起任何网络请求（CSP 已禁止），密钥生成与加解密全部调用浏览器自带的 WebCrypto。公钥指纹由公钥内容计算得出，朋友加密前可核对指纹是否一致，以防公钥被中途替换。</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- ================= 加密 ================= -->
+  <section id="p-enc" class="panel" role="tabpanel">
+    <div class="card">
+      <h2>1. 接收方公钥</h2>
+      <div class="drop" id="pub-drop">选择或拖入 <b>keyport-public-*.txt</b><input id="pub-file" type="file" accept=".txt,text/plain"></div>
+      <label class="f" for="pub-text">或粘贴公钥文本</label>
+      <textarea id="pub-text" spellcheck="false" placeholder="KEYPORT-PUBLIC-v1 ..."></textarea>
+      <div id="pub-status" class="status muted">尚未提供公钥。</div>
+    </div>
+
+    <div class="card">
+      <h2>2. 加密短文本</h2>
+      <textarea id="enc-text" spellcheck="false" placeholder="输入要加密的文字（≤ 64 KB；更长的内容请用下方文件方式）"></textarea>
+      <div class="row"><button class="btn" id="btn-enc-text">加密文本</button><button class="btn ghost" id="btn-copy-ct" disabled>复制密文</button></div>
+      <div id="enc-text-status" class="status muted"></div>
+      <div class="out" id="enc-text-out" style="display:none"></div>
+    </div>
+
+    <div class="card">
+      <h2>3. 加密文件 / 图片</h2>
+      <div class="drop" id="enc-drop">拖入文件或点击选择<input id="enc-file" type="file"></div>
+      <div class="row"><button class="btn" id="btn-enc-file" disabled>加密文件</button><button class="btn ghost" id="btn-share-ct" disabled>分享 / 保存密文</button></div>
+      <div id="enc-file-status" class="status muted"></div>
+    </div>
+  </section>
+
+  <!-- ================= 解密 ================= -->
+  <section id="p-dec" class="panel" role="tabpanel">
+    <div class="card">
+      <h2>1. 私钥与口令</h2>
+      <div class="drop" id="sec-drop">选择或拖入 <b>keyport-secret-*.txt</b><input id="sec-file" type="file" accept=".txt,text/plain"></div>
+      <label class="f" for="sec-text">或粘贴私钥文本</label>
+      <textarea id="sec-text" spellcheck="false" placeholder="KEYPORT-SECRET-v1 ..."></textarea>
+      <label class="f" for="dec-pass">私钥口令</label>
+      <input id="dec-pass" type="password" autocomplete="current-password" spellcheck="false">
+      <div id="sec-status" class="status muted"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. 密文</h2>
+      <div class="drop" id="dec-drop">选择或拖入密文文件（*.kp）<input id="dec-file" type="file"></div>
+      <label class="f" for="dec-text">或粘贴文本密文（KEYPORT-TEXT-v1:...）</label>
+      <textarea id="dec-text" spellcheck="false" placeholder="KEYPORT-TEXT-v1:..."></textarea>
+      <div class="row"><button class="btn" id="btn-dec">解密</button></div>
+      <div id="dec-status" class="status muted"></div>
+    </div>
+
+    <div class="card result" id="dec-result">
+      <h2>3. 解密结果</h2>
+      <div id="dec-result-body"></div>
+    </div>
+  </section>
+
+  <footer>Keyport v1 · 单文件离线工具 · 密文格式 KEYPORT1</footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============================== 基础工具 ============================== */
+  const $ = (id) => document.getElementById(id);
+  const SUB = globalThis.crypto && globalThis.crypto.subtle;
+  const TE = new TextEncoder();
+  const TD = new TextDecoder();
+  const CHUNK = 1 << 20;           // 1 MiB
+  const PBKDF2_ITERS = 600000;
+  const ALG_ID = { 'X25519': 1, 'P-256': 2 };
+  const ID_ALG = { 1: 'X25519', 2: 'P-256' };
+  const MAGIC = 'KEYPORT1';
+  const TEXT_PREFIX = 'KEYPORT-TEXT-v1:';
+
+  const b64e = (buf) => { const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const b64d = (str) => { const bin = atob(String(str).replace(/\s+/g, '')); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  const std2url = (s) => s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const url2std = (s) => { let t = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '='; return t; };
+  const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const concat = (...arrs) => { let n = 0; for (const a of arrs) n += a.length; const out = new Uint8Array(n); let o = 0; for (const a of arrs) { out.set(a, o); o += a.length; } return out; };
+  const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n >>> 0, false); return b; };
+  const curveOf = (alg) => alg === 'X25519' ? { name: 'X25519' } : { name: 'ECDH', namedCurve: 'P-256' };
+
+  async function sha256(buf) { return new Uint8Array(await SUB.digest('SHA-256', buf)); }
+  async function fingerprint(pubRaw) {
+    const h = hex((await sha256(pubRaw)).slice(0, 4));
+    return h.slice(0, 4) + '-' + h.slice(4, 8);
+  }
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  function setStatus(el, text, cls) {
+    el.textContent = text;
+    el.className = 'status ' + (cls || 'muted');
+  }
+
+  /* ============================== 密钥编解码 ============================== */
+  // 公钥原始字节：X25519 = 32B；P-256 = 0x04 || X(32) || Y(32) = 65B
+  async function pubToRaw(alg, pubJwk) {
+    if (alg === 'X25519') return b64d(url2std(pubJwk.x));
+    return concat(new Uint8Array([4]), b64d(url2std(pubJwk.x)), b64d(url2std(pubJwk.y)));
+  }
+  function rawToPubJwk(alg, raw) {
+    if (alg === 'X25519') return { kty: 'OKP', crv: 'X25519', x: std2url(b64e(raw)) };
+    return { kty: 'EC', crv: 'P-256', x: std2url(b64e(raw.subarray(1, 33))), y: std2url(b64e(raw.subarray(33, 65))) };
+  }
+
+  function serializePub(ident) {
+    return ['KEYPORT-PUBLIC-v1', 'alg=' + ident.alg, 'fp=' + ident.fp, 'pub=' + b64e(ident.pubRaw), ''].join('\n');
+  }
+  async function parsePub(text) {
+    const src = String(text || '');
+    const ma = /alg=(X25519|P-256)/.exec(src);
+    const mp = /pub=([A-Za-z0-9+/=]+)/.exec(src);
+    if (!ma || !mp) throw new Error('公钥格式无法识别');
+    const alg = ma[1];
+    let pubRaw;
+    try { pubRaw = b64d(mp[1]); } catch { throw new Error('公钥内容不是有效的 base64'); }
+    const want = alg === 'X25519' ? 32 : 65;
+    if (pubRaw.length !== want || (alg === 'P-256' && pubRaw[0] !== 4)) throw new Error('公钥长度与算法不匹配');
+    const fp = await fingerprint(pubRaw);
+    const mf = /fp=([0-9A-Fa-f-]{9})/.exec(src);
+    if (mf && mf[1].toUpperCase() !== fp) throw new Error('公钥指纹与内容不符（文件被修改过）');
+    return { alg, pubRaw, fp };
+  }
+
+  async function deriveKek(passphrase, salt, iters) {
+    const base = await SUB.importKey('raw', TE.encode(passphrase), 'PBKDF2', false, ['deriveBits']);
+    const bits = await SUB.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iters }, base, 256);
+    return SUB.importKey('raw', bits, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  }
+
+  async function serializeSecret(ident, passphrase) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const kek = await deriveKek(passphrase, salt, PBKDF2_ITERS);
+    const aad = TE.encode('KEYPORT-SECRET-v1|' + ident.alg + '|' + ident.fp + '|' + PBKDF2_ITERS);
+    const payload = TE.encode(JSON.stringify({ privJwk: ident.privJwk, pubRaw: b64e(ident.pubRaw) }));
+    const data = new Uint8Array(await SUB.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, kek, payload));
+    return ['KEYPORT-SECRET-v1', 'alg=' + ident.alg, 'fp=' + ident.fp, 'iter=' + PBKDF2_ITERS,
+      'salt=' + b64e(salt), 'iv=' + b64e(iv), 'data=' + b64e(data), ''].join('\n');
+  }
+
+  async function parseSecret(text, passphrase) {
+    const src = String(text || '');
+    const get = (k) => { const m = new RegExp('^' + k + '=(.*)$', 'm').exec(src); return m ? m[1].trim() : null; };
+    const alg = get('alg'), fp = get('fp'), iterS = get('iter'), saltS = get('salt'), ivS = get('iv'), dataS = get('data');
+    if (!src.includes('KEYPORT-SECRET-v1') || !alg || !fp || !iterS || !saltS || !ivS || !dataS) throw new Error('私钥文件格式无法识别');
+    const iter = parseInt(iterS, 10);
+    if (!(iter >= 100000 && iter <= 5000000)) throw new Error('私钥文件参数异常');
+    if (!ID_ALG[ALG_ID[alg]]) throw new Error('私钥文件算法不受支持');
+    const kek = await deriveKek(passphrase, b64d(saltS), iter);
+    const aad = TE.encode('KEYPORT-SECRET-v1|' + alg + '|' + fp + '|' + iter);
+    let pt;
+    try { pt = await SUB.decrypt({ name: 'AES-GCM', iv: b64d(ivS), additionalData: aad }, kek, b64d(dataS)); }
+    catch { throw new Error('口令错误，或私钥文件已损坏'); }
+    const obj = JSON.parse(TD.decode(pt));
+    const pubRaw = b64d(obj.pubRaw);
+    const realFp = await fingerprint(pubRaw);
+    if (realFp !== fp) throw new Error('私钥文件与公钥指纹不符');
+    // 校验私钥可用
+    const ca = curveOf(alg);
+    let privKey;
+    try { privKey = await SUB.importKey('jwk', obj.privJwk, ca, false, ['deriveBits']); }
+    catch { throw new Error('私钥无法导入'); }
+    return { alg, fp, pubRaw, privKey };
+  }
+
+  /* ============================== 密钥生成 ============================== */
+  async function detectCaps() {
+    const caps = { x25519: false, p256: false };
+    try { await SUB.generateKey({ name: 'X25519' }, true, ['deriveBits']); caps.x25519 = true; } catch (e) {}
+    try { await SUB.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']); caps.p256 = true; } catch (e) {}
+    return caps;
+  }
+
+  async function newIdentity() {
+    const caps = await detectCaps();
+    const alg = caps.x25519 ? 'X25519' : (caps.p256 ? 'P-256' : null);
+    if (!alg) throw new Error('此浏览器不支持 ECDH（X25519 / P-256），请更换浏览器');
+    const kp = alg === 'X25519'
+      ? await SUB.generateKey({ name: 'X25519' }, true, ['deriveBits'])
+      : await SUB.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const pubJwk = await SUB.exportKey('jwk', kp.publicKey);
+    const privJwk = await SUB.exportKey('jwk', kp.privateKey);
+    const pubRaw = await pubToRaw(alg, pubJwk);
+    const fp = await fingerprint(pubRaw);
+    return { alg, pubRaw, privJwk, fp };
+  }
+
+  /* ============================== 加解密核心 ============================== */
+  async function ecdh(alg, privKey, pubRaw) {
+    const ca = curveOf(alg);
+    const pub = await SUB.importKey('jwk', rawToPubJwk(alg, pubRaw), ca, false, []);
+    return new Uint8Array(await SUB.deriveBits(Object.assign({}, ca, { public: pub }), privKey, 256));
+  }
+
+  async function encryptContainer(bytes, recipient, meta) {
+    const alg = recipient.alg;
+    const ca = curveOf(alg);
+    const eph = await SUB.generateKey(ca, true, ['deriveBits']);
+    const ephPubRaw = await pubToRaw(alg, await SUB.exportKey('jwk', eph.publicKey));
+    const ephPub = ephPubRaw;
+    const shared = await ecdh(alg, eph.privateKey, recipient.pubRaw);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const prefix = crypto.getRandomValues(new Uint8Array(4));
+    // 把双方公钥绑进 KDF 信息串，防止密钥替换
+    const info = TE.encode('keyport-v1|' + alg + '|' + b64e(ephPub) + '|' + b64e(recipient.pubRaw));
+    const hk = await SUB.importKey('raw', shared, 'HKDF', false, ['deriveBits']);
+    const cekBits = await SUB.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, hk, 256);
+    const cek = await SUB.importKey('raw', cekBits, 'AES-GCM', false, ['encrypt', 'decrypt']);
+
+    const headerCore = concat(TE.encode(MAGIC), new Uint8Array([1, ALG_ID[alg]]), prefix, new Uint8Array([ephPub.length]), ephPub, salt);
+    const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
+    const metaJson = Object.assign({ v: 1, chunks }, meta);
+    const metaBytes = TE.encode(JSON.stringify(metaJson));
+    const metaLen = metaBytes.length + 16;
+    const baseAAD = concat(headerCore, u32(metaLen));
+    const encMeta = new Uint8Array(await SUB.encrypt(
+      { name: 'AES-GCM', iv: concat(prefix, new Uint8Array([255, 255, 255, 255])), additionalData: baseAAD },
+      cek, metaBytes));
+    const out = [concat(headerCore, u32(metaLen), encMeta)];
+    for (let i = 0; i < chunks; i++) {
+      const final = i === chunks - 1;
+      const part = bytes.subarray(i * CHUNK, Math.min(bytes.length, (i + 1) * CHUNK));
+      const aad = concat(baseAAD, u32(i), new Uint8Array([final ? 1 : 0]));
+      const ct = new Uint8Array(await SUB.encrypt(
+        { name: 'AES-GCM', iv: concat(prefix, u32(i)), additionalData: aad }, cek, part));
+      out.push(u32(ct.length), ct);
+    }
+    return concat.apply(null, out);
+  }
+
+  function parseContainerHeader(u) {
+    const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+    if (u.length < 64) throw new Error('密文过短或已损坏');
+    if (TD.decode(u.subarray(0, 8)) !== MAGIC) throw new Error('不是 Keyport 密文');
+    if (u[8] !== 1) throw new Error('不支持的密文版本');
+    const alg = ID_ALG[u[9]];
+    if (!alg) throw new Error('未知算法标识');
+    const prefix = u.subarray(10, 14);
+    const ephLen = u[14];
+    if (ephLen !== (alg === 'X25519' ? 32 : 65)) throw new Error('密文头部异常');
+    if (u.length < 15 + ephLen + 16 + 4) throw new Error('密文头部不完整');
+    const ephPub = u.subarray(15, 15 + ephLen);
+    const salt = u.subarray(15 + ephLen, 15 + ephLen + 16);
+    const metaLenOff = 15 + ephLen + 16;
+    const metaLen = dv.getUint32(metaLenOff, false);
+    const headerCore = u.subarray(0, metaLenOff);
+    const baseAAD = concat(headerCore, u32(metaLen));
+    const metaStart = metaLenOff + 4, metaEnd = metaStart + metaLen;
+    if (metaLen < 16 || metaEnd > u.length) throw new Error('密文元数据损坏');
+    return { alg, prefix, ephPub, salt, baseAAD, metaStart, metaEnd };
+  }
+
+  async function decryptContainer(buf, ident) {
+    const u = new Uint8Array(buf);
+    const h = parseContainerHeader(u);
+    if (h.alg !== ident.alg) throw new Error('私钥类型与密文不匹配');
+    const shared = await ecdh(ident.alg, ident.privKey, h.ephPub);
+    const info = TE.encode('keyport-v1|' + ident.alg + '|' + b64e(h.ephPub) + '|' + b64e(ident.pubRaw));
+    const hk = await SUB.importKey('raw', shared, 'HKDF', false, ['deriveBits']);
+    const cekBits = await SUB.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: h.salt, info }, hk, 256);
+    const cek = await SUB.importKey('raw', cekBits, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    let meta;
+    try {
+      meta = JSON.parse(TD.decode(await SUB.decrypt(
+        { name: 'AES-GCM', iv: concat(h.prefix, new Uint8Array([255, 255, 255, 255])), additionalData: h.baseAAD },
+        cek, u.subarray(h.metaStart, h.metaEnd))));
+    } catch { throw new Error('解密失败：私钥不匹配，或密文被篡改'); }
+    if (!meta || !(meta.chunks >= 1)) throw new Error('密文元数据异常');
+    const parts = [];
+    let off = h.metaEnd;
+    for (let i = 0; i < meta.chunks; i++) {
+      if (off + 4 > u.length) throw new Error('密文被截断');
+      const len = new DataView(u.buffer, u.byteOffset + off, 4).getUint32(0, false);
+      off += 4;
+      if (len < 16 || off + len > u.length) throw new Error('密文块损坏');
+      const final = i === meta.chunks - 1;
+      const aad = concat(h.baseAAD, u32(i), new Uint8Array([final ? 1 : 0]));
+      try {
+        parts.push(new Uint8Array(await SUB.decrypt(
+          { name: 'AES-GCM', iv: concat(h.prefix, u32(i)), additionalData: aad }, cek, u.subarray(off, off + len))));
+      } catch { throw new Error('解密失败：密文被篡改或密钥不匹配'); }
+      off += len;
+    }
+    if (off !== u.length) throw new Error('密文末尾存在多余数据');
+    return { meta, bytes: concat.apply(null, parts) };
+  }
+
+  /* ============================== 界面逻辑 ============================== */
+  // 标签切换
+  const tabs = [['t-gen', 'p-gen'], ['t-enc', 'p-enc'], ['t-dec', 'p-dec']];
+  for (const [tid, pid] of tabs) {
+    $(tid).addEventListener('click', () => {
+      for (const [t, p] of tabs) {
+        $(t).setAttribute('aria-selected', t === tid ? 'true' : 'false');
+        $(p).classList.toggle('show', p === pid);
+      }
+    });
+  }
+
+  // 微信/QQ 内置浏览器提示
+  if (/MicroMessenger|QQ\/|MQQBrowser/i.test(navigator.userAgent)) $('banner').classList.add('show');
+
+  // 拖放绑定通用助手
+  function bindDrop(dropEl, inputEl, onFile) {
+    dropEl.addEventListener('click', () => inputEl.click());
+    dropEl.addEventListener('dragover', (e) => { e.preventDefault(); dropEl.classList.add('over'); });
+    dropEl.addEventListener('dragleave', () => dropEl.classList.remove('over'));
+    dropEl.addEventListener('drop', (e) => {
+      e.preventDefault(); dropEl.classList.remove('over');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]);
+    });
+    inputEl.addEventListener('change', () => { if (inputEl.files && inputEl.files[0]) onFile(inputEl.files[0]); inputEl.value = ''; });
+  }
+
+  // ---------- 生成密钥 ----------
+  let currentIdent = null, currentPubText = '', currentSecText = '';
+
+  detectCaps().then((caps) => {
+    $('cap').textContent = '浏览器能力：X25519 ' + (caps.x25519 ? '✓' : '✗') + ' · P-256 ' + (caps.p256 ? '✓' : '✗');
+  });
+
+  $('btn-gen').addEventListener('click', async () => {
+    const st = $('gen-status');
+    const p1 = $('pass1').value, p2 = $('pass2').value;
+    if (p1.length < 8) return setStatus(st, '口令至少 8 位。', 'bad');
+    if (p1 !== p2) return setStatus(st, '两次输入的口令不一致。', 'bad');
+    $('btn-gen').disabled = true;
+    setStatus(st, '正在生成密钥并加密私钥文件（约数秒）…', 'muted');
+    try {
+      const ident = await newIdentity();
+      const secText = await serializeSecret(ident, p1);
+      currentIdent = ident;
+      currentPubText = serializePub(ident);
+      currentSecText = secText;
+      $('gen-fp').textContent = ident.fp;
+      $('gen-kv').textContent = '算法 ' + ident.alg + ' · 公钥 ' + ident.pubRaw.length + ' 字节 · 私钥文件 PBKDF2-SHA256 ' + PBKDF2_ITERS + ' 轮加密';
+      $('gen-result').classList.add('show');
+      saveBlob(new Blob([currentPubText], { type: 'text/plain' }), 'keyport-public-' + ident.fp + '.txt');
+      saveBlob(new Blob([currentSecText], { type: 'text/plain' }), 'keyport-secret-' + ident.fp + '.txt');
+      setStatus(st, '已生成，并自动下载公钥与私钥两个文件。', 'ok');
+    } catch (e) {
+      setStatus(st, '生成失败：' + (e && e.message ? e.message : e), 'bad');
+    } finally { $('btn-gen').disabled = false; }
+  });
+  $('dl-pub').addEventListener('click', () => { if (currentIdent) saveBlob(new Blob([currentPubText], { type: 'text/plain' }), 'keyport-public-' + currentIdent.fp + '.txt'); });
+  $('dl-sec').addEventListener('click', () => { if (currentIdent) saveBlob(new Blob([currentSecText], { type: 'text/plain' }), 'keyport-secret-' + currentIdent.fp + '.txt'); });
+  $('copy-pub').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(currentPubText); setStatus($('gen-status'), '公钥文本已复制。', 'ok'); }
+    catch { setStatus($('gen-status'), '复制失败，请用下载按钮。', 'bad'); }
+  });
+
+  // ---------- 加密 ----------
+  let recipient = null;
+
+  async function acceptPubText(text) {
+    const st = $('pub-status');
+    try {
+      recipient = await parsePub(text);
+      setStatus(st, '将加密给指纹 ' + recipient.fp + ' · ' + recipient.alg, 'ok');
+    } catch (e) {
+      recipient = null;
+      setStatus(st, '公钥无效：' + e.message, 'bad');
+    }
+  }
+  $('pub-text').addEventListener('input', (e) => acceptPubText(e.target.value));
+  bindDrop($('pub-drop'), $('pub-file'), async (f) => {
+    $('pub-text').value = await f.text();
+    acceptPubText($('pub-text').value);
+  });
+
+  // 文本加密
+  $('btn-enc-text').addEventListener('click', async () => {
+    const st = $('enc-text-status'), outEl = $('enc-text-out');
+    if (!recipient) return setStatus(st, '请先在上方提供有效的公钥。', 'bad');
+    const txt = $('enc-text').value;
+    if (!txt) return setStatus(st, '请输入要加密的文字。', 'bad');
+    const bytes = TE.encode(txt);
+    if (bytes.length > 65536) return setStatus(st, '文本超过 64 KB，请改用文件方式加密。', 'bad');
+    $('btn-enc-text').disabled = true;
+    setStatus(st, '加密中…', 'muted');
+    try {
+      const ct = await encryptContainer(bytes, recipient, { mode: 'text', name: 'message.txt', type: 'text/plain;charset=utf-8' });
+      const armor = TEXT_PREFIX + b64e(ct);
+      outEl.textContent = armor;
+      outEl.style.display = 'block';
+      $('btn-copy-ct').dataset.text = armor;
+      $('btn-copy-ct').disabled = false;
+      setStatus(st, '已加密（' + armor.length + ' 字符），可直接粘贴发送。', 'ok');
+    } catch (e) { setStatus(st, '加密失败：' + (e && e.message ? e.message : e), 'bad'); }
+    finally { $('btn-enc-text').disabled = false; }
+  });
+  $('btn-copy-ct').addEventListener('click', async () => {
+    const text = $('btn-copy-ct').dataset.text || '';
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); setStatus($('enc-text-status'), '密文已复制。', 'ok'); }
+    catch { setStatus($('enc-text-status'), '复制失败，请手动选中上方密文复制。', 'bad'); }
+  });
+
+  // 文件加密
+  let encFile = null, encResultBlob = null, encResultName = '';
+  bindDrop($('enc-drop'), $('enc-file'), (f) => {
+    encFile = f;
+    $('btn-enc-file').disabled = false;
+    setStatus($('enc-file-status'), '已选择：' + f.name + '（' + Math.max(1, Math.round(f.size / 1024)) + ' KB）', 'ok');
+  });
+  $('btn-enc-file').addEventListener('click', async () => {
+    const st = $('enc-file-status');
+    if (!recipient) return setStatus(st, '请先在上方提供有效的公钥。', 'bad');
+    if (!encFile) return setStatus(st, '请先选择文件。', 'bad');
+    $('btn-enc-file').disabled = true;
+    setStatus(st, '正在加密…', 'muted');
+    try {
+      const bytes = new Uint8Array(await encFile.arrayBuffer());
+      const ct = await encryptContainer(bytes, recipient, { mode: 'file', name: encFile.name, type: encFile.type || 'application/octet-stream' });
+      encResultBlob = new Blob([ct], { type: 'application/octet-stream' });
+      encResultName = encFile.name + '.kp';
+      saveBlob(encResultBlob, encResultName);
+      $('btn-share-ct').disabled = false;
+      setStatus(st, '已加密：' + encResultName + '（' + Math.max(1, Math.round(ct.length / 1024)) + ' KB），已开始下载。用任意方式发给对方即可。', 'ok');
+    } catch (e) { setStatus(st, '加密失败：' + (e && e.message ? e.message : e), 'bad'); }
+    finally { $('btn-enc-file').disabled = !encFile; }
+  });
+  $('btn-share-ct').addEventListener('click', async () => {
+    const st = $('enc-file-status');
+    if (!encResultBlob) return;
+    try {
+      const file = new File([encResultBlob], encResultName, { type: 'application/octet-stream' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: encResultName });
+      } else {
+        saveBlob(encResultBlob, encResultName);
+        setStatus(st, '当前浏览器不支持系统分享，已重新下载文件。', 'muted');
+      }
+    } catch (e) { if (e && e.name !== 'AbortError') setStatus(st, '分享失败：' + e.message, 'bad'); }
+  });
+
+  // ---------- 解密 ----------
+  $('sec-text').addEventListener('input', () => setStatus($('sec-status'), '', 'muted'));
+  bindDrop($('sec-drop'), $('sec-file'), async (f) => {
+    $('sec-text').value = await f.text();
+    setStatus($('sec-status'), '已载入私钥文件：' + f.name, 'muted');
+  });
+  let decFile = null;
+  bindDrop($('dec-drop'), $('dec-file'), async (f) => {
+    decFile = f;
+    $('dec-text').value = '';
+    setStatus($('dec-status'), '已选择密文文件：' + f.name, 'muted');
+  });
+  $('dec-text').addEventListener('input', () => { if ($('dec-text').value.trim()) decFile = null; });
+
+  function renderResult(res) {
+    const body = $('dec-result-body');
+    body.textContent = '';
+    $('dec-result').classList.add('show');
+    if (res.meta.mode === 'text') {
+      const ta = document.createElement('textarea');
+      ta.readOnly = true; ta.style.minHeight = '120px';
+      ta.value = TD.decode(res.bytes);
+      const row = document.createElement('div'); row.className = 'row';
+      const copy = document.createElement('button'); copy.className = 'btn ghost'; copy.textContent = '复制明文';
+      copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(ta.value); setStatus($('dec-status'), '明文已复制。', 'ok'); } catch {} });
+      row.appendChild(copy);
+      body.appendChild(ta); body.appendChild(row);
+      setStatus($('dec-status'), '解密成功（文本）。', 'ok');
+    } else {
+      const blob = new Blob([res.bytes], { type: res.meta.type || 'application/octet-stream' });
+      const info = document.createElement('div');
+      info.className = 'kv';
+      info.textContent = (res.meta.name || 'file') + ' · ' + Math.max(1, Math.round(res.bytes.length / 1024)) + ' KB';
+      const row = document.createElement('div'); row.className = 'row';
+      const dl = document.createElement('button'); dl.className = 'btn'; dl.textContent = '保存解密文件';
+      dl.addEventListener('click', () => saveBlob(blob, res.meta.name || 'decrypted.bin'));
+      row.appendChild(dl);
+      if (navigator.canShare) {
+        const sh = document.createElement('button'); sh.className = 'btn ghost'; sh.textContent = '分享明文';
+        sh.addEventListener('click', async () => {
+          try {
+            const f = new File([blob], res.meta.name || 'decrypted.bin', { type: res.meta.type || 'application/octet-stream' });
+            if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f] });
+            else dl.click();
+          } catch (e) { if (e && e.name !== 'AbortError') setStatus($('dec-status'), '分享失败：' + e.message, 'bad'); }
+        });
+        row.appendChild(sh);
+      }
+      body.appendChild(info); body.appendChild(row);
+      setStatus($('dec-status'), '解密成功（文件），点「保存解密文件」。', 'ok');
+    }
+  }
+
+  $('btn-dec').addEventListener('click', async () => {
+    const st = $('dec-status');
+    const secText = $('sec-text').value.trim();
+    const pass = $('dec-pass').value;
+    const armor = $('dec-text').value.trim();
+    if (!secText) return setStatus(st, '请先提供私钥。', 'bad');
+    if (!pass) return setStatus(st, '请输入私钥口令。', 'bad');
+    if (!decFile && !armor) return setStatus(st, '请提供密文文件或粘贴文本密文。', 'bad');
+    $('btn-dec').disabled = true;
+    setStatus(st, '正在解密…', 'muted');
+    try {
+      const ident = await parseSecret(secText, pass);
+      let buf;
+      if (decFile) buf = await decFile.arrayBuffer();
+      else {
+        if (!armor.startsWith(TEXT_PREFIX)) throw new Error('文本密文应以 ' + TEXT_PREFIX + ' 开头');
+        buf = b64d(armor.slice(TEXT_PREFIX.length)).buffer;
+      }
+      const res = await decryptContainer(buf, ident);
+      setStatus($('sec-status'), '私钥已解锁：指纹 ' + ident.fp + ' · ' + ident.alg, 'ok');
+      renderResult(res);
+    } catch (e) {
+      $('dec-result').classList.remove('show');
+      setStatus(st, (e && e.message ? e.message : String(e)), 'bad');
+    } finally { $('btn-dec').disabled = false; }
+  });
+
+  // 启动自检：环境不支持 WebCrypto 时提示
+  if (!SUB) {
+    setStatus($('gen-status'), '当前环境不支持 WebCrypto（需要 HTTPS 或本地文件打开，并使用较新的浏览器）。', 'bad');
+    $('cap').textContent = '不支持 WebCrypto';
+  }
+})();
+</script>
+</body>
+</html>
