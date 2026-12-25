@@ -1,0 +1,13 @@
+{
+  "name": "keyport",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Single-file asymmetric file/text encryption tool (WebCrypto, portable, offline)",
+  "scripts": {
+    "probe": "node probe/run-probe.mjs",
+    "test": "node tests/run-tests.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.55.0"
+  }
+}

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>keyport probe</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>body{font:13px/1.6 ui-monospace,Consolas,monospace;background:#111;color:#ddd;padding:12px}pre{white-space:pre-wrap}</style>
+</head>
+<body>
+<pre id="out">probing…</pre>
+<script>
+(() => {
+  'use strict';
+  const S = () => (globalThis.crypto && crypto.subtle) || null;
+  const te = new TextEncoder();
+  const b64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); };
+  const unb64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+  const curveOf = (alg) => alg === 'X25519' ? { name: 'X25519' } : { name: 'ECDH', namedCurve: alg };
+
+  async function genKeyPair(alg) {
+    const c = curveOf(alg);
+    const kp = alg === 'X25519'
+      ? await S().generateKey(c, true, ['deriveBits'])
+      : await S().generateKey(c, true, ['deriveBits']);
+    return kp;
+  }
+
+  async function caps() {
+    const out = {
+      ua: navigator.userAgent,
+      secureContext: !!globalThis.isSecureContext,
+      subtle: !!S(),
+    };
+    if (!S()) return out;
+    const tryIt = async (fn) => { try { await fn(); return true; } catch (e) { return 'no:' + (e && e.name || 'err'); } };
+    out.x25519 = await tryIt(() => genKeyPair('X25519'));
+    out.p256 = await tryIt(() => genKeyPair('P-256'));
+    out.mlkem768x25519 = await tryIt(() => S().generateKey('MLKEM768-X25519', false, ['encapsulateBits', 'decapsulateBits']));
+    out.aesgcm = await tryIt(() => S().generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']));
+    out.chacha = await tryIt(() => S().generateKey({ name: 'ChaCha20-Poly1305' }, true, ['encrypt', 'decrypt']));
+    out.pbkdf2 = await tryIt(async () => {
+      const k = await S().importKey('raw', te.encode('pw'), 'PBKDF2', false, ['deriveBits']);
+      await S().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new Uint8Array(16), iterations: 1000 }, k, 256);
+    });
+    out.hkdf = await tryIt(async () => {
+      const k = await S().importKey('raw', new Uint8Array(32), 'HKDF', false, ['deriveBits']);
+      await S().deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(16), info: new Uint8Array(0) }, k, 256);
+    });
+    return out;
+  }
+
+  async function gen(alg) {
+    const kp = await genKeyPair(alg);
+    return {
+      alg,
+      pub: await S().exportKey('jwk', kp.publicKey),
+      priv: await S().exportKey('jwk', kp.privateKey),
+    };
+  }
+
+  async function deriveSecret(alg, privKey, pubKey) {
+    const c = curveOf(alg);
+    return S().deriveBits({ ...c, public: pubKey }, privKey, 256);
+  }
+
+  async function encrypt(alg, recipientPubJwk, plaintext) {
+    const eph = await genKeyPair(alg);
+    const ephJwk = await S().exportKey('jwk', eph.publicKey);
+    const rpub = await S().importKey('jwk', recipientPubJwk, curveOf(alg), false, []);
+    const shared = await deriveSecret(alg, eph.privateKey, rpub);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const hk = await S().importKey('raw', shared, 'HKDF', false, ['deriveBits']);
+    const keyBits = await S().deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info: te.encode('keyport-probe-v1') }, hk, 256);
+    const aes = await S().importKey('raw', keyBits, 'AES-GCM', false, ['encrypt']);
+    const ct = await S().encrypt({ name: 'AES-GCM', iv, additionalData: te.encode('keyport-probe-ad') }, aes, te.encode(plaintext));
+    return { alg, eph: ephJwk, salt: b64(salt), iv: b64(iv), ct: b64(ct) };
+  }
+
+  async function decrypt(privJwk, packed) {
+    const alg = packed.alg;
+    const c = curveOf(alg);
+    const priv = await S().importKey('jwk', privJwk, c, false, ['deriveBits']);
+    const pub = await S().importKey('jwk', packed.eph, c, false, []);
+    const shared = await deriveSecret(alg, priv, pub);
+    const hk = await S().importKey('raw', shared, 'HKDF', false, ['deriveBits']);
+    const keyBits = await S().deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: unb64(packed.salt), info: te.encode('keyport-probe-v1') }, hk, 256);
+    const aes = await S().importKey('raw', keyBits, 'AES-GCM', false, ['decrypt']);
+    const pt = await S().decrypt({ name: 'AES-GCM', iv: unb64(packed.iv), additionalData: te.encode('keyport-probe-ad') }, aes, unb64(packed.ct));
+    return new TextDecoder().decode(pt);
+  }
+
+  async function roundTrip(alg) {
+    const kp = await gen(alg);
+    const packed = await encrypt(alg, kp.pub, '你好 keyport ' + alg);
+    const got = await decrypt(kp.priv, packed);
+    // 篡改检测：翻转密文中间一个字节
+    const bad = { ...packed, ct: b64((() => { const u = unb64(packed.ct); u[Math.floor(u.length / 2)] ^= 1; return u; })()) };
+    let tamperRejected = false;
+    try { await decrypt(kp.priv, bad); } catch { tamperRejected = true; }
+    return { alg, roundTrip: got === '你好 keyport ' + alg, tamperRejected };
+  }
+
+  globalThis.KP = { caps, gen, encrypt, decrypt, roundTrip };
+
+  caps().then(c => { document.getElementById('out').textContent = JSON.stringify(c, null, 2); });
+})();
+</script>
+</body>
+</html>

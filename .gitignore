@@ -1,0 +1,22 @@
+# 依赖与测试引擎（体积大、可重装）
+node_modules/
+.playwright-browsers/
+
+# 本地环境与私有数据
+.workbuddy/
+.env
+.key
+*.key
+*.pem
+
+# 构建/测试产物
+dist/
+test-results/
+playwright-report/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# 探针输出（含本机路径）
+probe/result.json
